@@ -1,0 +1,20 @@
+name = "icon-chess-online"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+# SQLite-backed Durable Object (required on Cloudflare Workers Free Plan — no credit card)
+[[durable_objects.bindings]]
+name = "CHESS_ROOMS"
+class_name = "ChessRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ChessRoom"]
+
+[vars]
+# Restrict to your deployed origin(s) in production, e.g. "https://your-chess-site.pages.dev"
+ALLOWED_ORIGINS = "*"
+
+[build]
+# Wraps the byte-identical ../engine.js into src/.generated/engine-esm.js (no eval/new Function)
+command = "node scripts/wrap-engine.mjs"
