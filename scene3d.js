@@ -168,6 +168,8 @@
       this.markersGroup = new THREE.Group();
       this.piecesGroup = new THREE.Group();
       this.hintGroup = new THREE.Group();
+      this.fxGroup = new THREE.Group();
+      this.fxPulses = [];
       this.targetCamPos = new THREE.Vector3(0, 7.6, 6.2);
       this.targetLook = new THREE.Vector3(0, 0.2, 0.15);
       this.curLook = new THREE.Vector3(0, 0.2, 0.15);
@@ -220,6 +222,7 @@
       this._buildChamberAndBoard();
       this.scene.add(this.markersGroup);
       this.scene.add(this.hintGroup);
+      this.scene.add(this.fxGroup);
       this.scene.add(this.piecesGroup);
 
       this._bindEvents();
@@ -549,6 +552,29 @@
       this.setHint(meta.hintMove || null);
     }
 
+    // Subtle expanding floor ring pulse for captures, promotions & checkmate
+    spawnPulse(r, c, color = '#E6C98C', durationMs = 520, maxScale = 1.65) {
+      if (this.reducedMotion || this.disposed) return;
+      const mat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(this.geo.selRing, mat);
+      const pos = sqToWorld(r, c);
+      mesh.position.set(pos.x, BOARD_TOP_Y + 0.024, pos.z);
+      mesh.scale.setScalar(0.55);
+      this.fxGroup.add(mesh);
+      this.fxPulses.push({
+        mesh,
+        mat,
+        start: performance.now(),
+        duration: durationMs,
+        maxScale,
+      });
+    }
+
     setHint(move) {
       while (this.hintGroup.children.length) this.hintGroup.remove(this.hintGroup.children[0]);
       if (!move) return;
@@ -608,6 +634,22 @@
         this.camera.position.lerp(this.targetCamPos, lerp);
         this.curLook.lerp(this.targetLook, lerp);
         this.camera.lookAt(this.curLook);
+
+        if (this.fxPulses.length > 0) {
+          const now = performance.now();
+          for (let i = this.fxPulses.length - 1; i >= 0; i--) {
+            const p = this.fxPulses[i];
+            const t = Math.min(1, (now - p.start) / p.duration);
+            const ease = 1 - Math.pow(1 - t, 3);
+            p.mesh.scale.setScalar(0.55 + (p.maxScale - 0.55) * ease);
+            p.mat.opacity = 0.9 * (1 - t);
+            if (t >= 1) {
+              this.fxGroup.remove(p.mesh);
+              p.mat.dispose();
+              this.fxPulses.splice(i, 1);
+            }
+          }
+        }
         this.renderer.render(this.scene, this.camera);
       };
       tick();

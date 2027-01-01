@@ -476,3 +476,31 @@ select option { background: #141720; color: #F4F0E8; }
 .online-draw-actions { display: flex; gap: 6px; }
 .bottom-nav { grid-template-columns: repeat(5, 1fr) !important; }
 
+/* Phase 5: Subtle Cinematic Transitions & Audio Audition */
+@keyframes atelierReveal {
+  from { opacity: 0; transform: translateY(10px) scale(0.985); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes atelierCheckPulse {
+  0%, 100% { box-shadow: inset 0 0 0 999px rgba(224, 90, 90, 0.36); }
+  50%      { box-shadow: inset 0 0 0 999px rgba(224, 90, 90, 0.56); }
+}
+.modal-backdrop:not(.hidden) .modal-card {
+  animation: atelierReveal 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.square.in-check {
+  animation: atelierCheckPulse 1.6s ease-in-out infinite;
+}
+.sound-audition-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop:not(.hidden) .modal-card,
+  .square.in-check {
+    animation: none !important;
+  }
+}
+

@@ -814,6 +814,15 @@
     Store.save();
   });
   el.setVolume.addEventListener('change', () => Sound.move());
+  // Phase 5 sound audition buttons in Settings
+  const bindSfxBtn = (id, fn) => {
+    const b = $(id);
+    if (b) b.addEventListener('click', () => { Sound.ensure(); fn(); });
+  };
+  bindSfxBtn('btn-sfx-logo', () => Sound.sonicLogo(false));
+  bindSfxBtn('btn-sfx-move', () => Sound.move());
+  bindSfxBtn('btn-sfx-capture', () => Sound.capture());
+  bindSfxBtn('btn-sfx-mate', () => Sound.checkmate());
   el.setDefaultClock.addEventListener('change', () => {
     Store.data.settings.defaultClock = el.setDefaultClock.value;
     Store.save();
@@ -1278,6 +1287,9 @@
         }
         return;
       }
+      if (state.clocks[engine.turn] <= 10000 && Sound.lowClockTick) {
+        Sound.lowClockTick(state.clocks[engine.turn]);
+      }
       renderClocks();
     }, 100);
   }
@@ -1695,12 +1707,29 @@
 
   function playMoveSound(rec) {
     if (!rec) return;
-    if (engine.getStatus().over) Sound.gameOver();
-    else if (rec.wasCheck) Sound.check();
-    else if (rec.move.promotion) Sound.promote();
-    else if (rec.move.castle) Sound.castle();
-    else if (rec.move.captured) Sound.capture();
-    else Sound.move();
+    const st = engine.getStatus();
+    if (st.over) {
+      if (st.type === 'checkmate' && Sound.checkmate) Sound.checkmate();
+      else Sound.gameOver();
+    } else if (rec.wasCheck) {
+      Sound.check();
+    } else if (rec.move.promotion) {
+      Sound.promote();
+    } else if (rec.move.castle) {
+      Sound.castle();
+    } else if (rec.move.captured) {
+      Sound.capture();
+    } else {
+      Sound.move();
+    }
+    // Subtle 3D floor pulse for key moments (respects reduced motion inside scene3d.js)
+    if (arena3d && arena3d.spawnPulse) {
+      if (st.type === 'checkmate') arena3d.spawnPulse(rec.move.toR, rec.move.toC, '#E6C98C', 780, 2.3);
+      else if (rec.wasCheck) arena3d.spawnPulse(rec.move.toR, rec.move.toC, '#E05A5A', 560, 1.8);
+      else if (rec.move.promotion) arena3d.spawnPulse(rec.move.toR, rec.move.toC, '#E6C98C', 620, 1.9);
+      else if (rec.move.captured) arena3d.spawnPulse(rec.move.toR, rec.move.toC, '#D4AF6A', 460, 1.55);
+    }
+    if (Sound.resetClockTick) Sound.resetClockTick();
   }
 
   // ---------- MOVE EXECUTION & PUZZLE LOGIC ----------
@@ -1933,6 +1962,19 @@
 
     if (state.mode === 'ai') {
       Store.recordMatchResult(isDraw ? 'draw' : playerWon ? 'win' : 'loss', moves);
+    }
+    // Play distinct victory/defeat/draw cadence for non-checkmate ends
+    if (st.type !== 'checkmate' && state.playKind !== 'level') {
+      if (isDraw) Sound.gameOver();
+      else if (state.playKind === 'online') {
+        if (st.winner === state.humanColor && Sound.victory) Sound.victory();
+        else if (Sound.defeat) Sound.defeat();
+      } else if (state.mode === 'ai') {
+        if (playerWon && Sound.victory) Sound.victory();
+        else if (Sound.defeat) Sound.defeat();
+      } else {
+        Sound.victory ? Sound.victory() : Sound.gameOver();
+      }
     }
 
     let stars = 0;
@@ -2607,16 +2649,24 @@
       return;
     }
     if (msg.type === 'opponent_status' && state.playKind === 'online' && onlinePlayers) {
+      const prevConn = onlinePlayers[msg.color]?.connected;
       onlinePlayers[msg.color] = { name: msg.name, connected: msg.connected };
       renderPlayerBars();
+      if (msg.color !== state.humanColor) {
+        if (msg.connected && prevConn === false && Sound.opponentReconnect) Sound.opponentReconnect();
+        else if (msg.connected && prevConn === undefined && Sound.opponentJoin) Sound.opponentJoin();
+        else if (!msg.connected && prevConn !== false && Sound.opponentDisconnect) Sound.opponentDisconnect();
+      }
       showToast(msg.connected ? `${msg.name} connected` : `${msg.name} disconnected — waiting to reconnect`);
       return;
     }
     if (msg.type === 'draw_offered' && state.playKind === 'online') {
       onlineDrawOffer = msg.by;
       renderActionStates();
-      if (msg.by !== state.humanColor) showToast('Opponent offered a draw');
-      else showToast('Draw offer sent');
+      if (msg.by !== state.humanColor) {
+        if (Sound.drawOffer) Sound.drawOffer();
+        showToast('Opponent offered a draw');
+      } else showToast('Draw offer sent');
       return;
     }
     if (msg.type === 'draw_declined' && state.playKind === 'online') {
@@ -2761,6 +2811,14 @@
   applySettings();
   syncQuickSetupRows();
   setHomeMode('ai');
+  // Play original 1.1s ICON Studios Sonic Logo once on first user gesture
+  const playLogoOnce = () => {
+    if (Sound.sonicLogo) Sound.sonicLogo(true);
+    document.removeEventListener('pointerdown', playLogoOnce);
+    document.removeEventListener('keydown', playLogoOnce);
+  };
+  document.addEventListener('pointerdown', playLogoOnce, { once: true });
+  document.addEventListener('keydown', playLogoOnce, { once: true });
   const inviteParam = new URLSearchParams(window.location.search).get('room');
   if (inviteParam) {
     if (el.onlineJoinCode) el.onlineJoinCode.value = formatRoomCode(rawRoomCode(inviteParam));
